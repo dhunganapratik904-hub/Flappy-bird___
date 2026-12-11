@@ -1,0 +1,1218 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>PRATIK - Flappy Bird Ultimate</title>
+
+<style>
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: linear-gradient(135deg, #101d30, #304d62);
+    font-family: Arial, sans-serif;
+    overflow: hidden;
+}
+
+.game-container {
+    position: relative;
+    width: min(400px, 100vw);
+    height: min(600px, 100dvh);
+    aspect-ratio: 2 / 3;
+    overflow: hidden;
+    border: 3px solid #263c4b;
+    border-radius: 12px;
+    box-shadow: 0 15px 50px #0009;
+}
+
+canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+}
+
+#overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    background: #101d30d9;
+    color: white;
+    text-align: center;
+    padding: 15px;
+}
+
+h1 {
+    font-size: 34px;
+    text-shadow: 2px 3px 5px #000;
+    margin-bottom: 12px;
+}
+
+h2 {
+    margin: 10px 0;
+}
+
+p {
+    font-size: 15px;
+    margin: 7px;
+}
+
+button {
+    width: 190px;
+    margin-top: 12px;
+    padding: 12px;
+    border: none;
+    border-radius: 30px;
+    background: #ffcc35;
+    color: #263238;
+    font-size: 16px;
+    font-weight: bold;
+    cursor: pointer;
+    transition: 0.2s;
+}
+
+button:hover {
+    transform: scale(1.05);
+    filter: brightness(1.1);
+}
+
+.easy-btn {
+    background: #50d890;
+}
+
+.challenge-btn {
+    background: #ffb347;
+}
+
+.ko-btn {
+    background: #ff6262;
+    color: white;
+}
+
+.small-btn {
+    width: 150px;
+    font-size: 14px;
+    padding: 10px;
+    background: #dbe7f0;
+}
+
+.mode-label {
+    font-size: 11px;
+    letter-spacing: 1.5px;
+    color: #ffdf83;
+    margin-top: 12px;
+}
+
+@media (max-height: 620px) {
+    .game-container {
+        height: 100dvh;
+        width: min(66.67dvh, 100vw);
+    }
+
+    h1 {
+        font-size: 28px;
+    }
+
+    button {
+        margin-top: 8px;
+        padding: 10px;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<div class="game-container">
+
+    <canvas id="game" width="400" height="600"></canvas>
+
+    <div id="overlay">
+        <h1>FLAPPY BIRD</h1>
+        <p>Choose your difficulty</p>
+
+        <button class="easy-btn" id="easyBtn">
+            EASY MODE
+        </button>
+
+        <button class="challenge-btn" id="challengeBtn">
+            CHALLENGING MODE
+        </button>
+
+        <button class="ko-btn" id="koBtn">
+            KO MODE
+        </button>
+
+        <p class="mode-label">
+            EXPLORE FOUR DIFFERENT WORLDS
+        </p>
+        <p id="menuBest">BEST SCORE: 0</p>
+    </div>
+
+</div>
+
+<script>
+
+// ========================================
+// BASIC SETTINGS
+// ========================================
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const overlay = document.getElementById("overlay");
+
+const W = canvas.width;
+const H = canvas.height;
+const ground = 555;
+
+let bird;
+let pipes = [];
+
+let score = 0;
+let best = Number(localStorage.getItem("flappyBest")) || 0;
+
+let frame = 0;
+let running = false;
+let mode = "easy";
+let crashed = false;
+
+
+// ========================================
+// ENVIRONMENTS
+// ========================================
+
+const environments = [
+    {
+        name: "SUNRISE",
+        top: "#ff795f",
+        bottom: "#ffe0a3",
+        mountain: "#bd826f",
+        hill: "#d49b78"
+    },
+    {
+        name: "DAY",
+        top: "#38a9ed",
+        bottom: "#c5f3ff",
+        mountain: "#70c78a",
+        hill: "#a5d76a"
+    },
+    {
+        name: "SUNSET",
+        top: "#542b78",
+        bottom: "#ffad75",
+        mountain: "#75517f",
+        hill: "#ba796e"
+    },
+    {
+        name: "NIGHT",
+        top: "#07152f",
+        bottom: "#263d72",
+        mountain: "#253957",
+        hill: "#172c43"
+    }
+];
+
+function getEnvironment() {
+    return Math.floor(score / 10) % environments.length;
+}
+
+
+// ========================================
+// START GAME
+// ========================================
+
+function startGame(selectedMode) {
+
+    mode = selectedMode;
+
+    bird = {
+        x: 95,
+        y: 260,
+        velocity: 0,
+        rotation: 0,
+        wing: 0
+    };
+
+    pipes = [];
+
+    score = 0;
+    frame = 0;
+
+    crashed = false;
+    running = true;
+
+    overlay.style.display = "none";
+}
+
+document.getElementById("easyBtn").onclick =
+    () => startGame("easy");
+
+document.getElementById("challengeBtn").onclick =
+    () => startGame("challenge");
+
+document.getElementById("koBtn").onclick =
+    () => startGame("ko");
+
+
+// ========================================
+// BACKGROUND
+// ========================================
+
+function drawBackground() {
+
+    const envIndex = getEnvironment();
+    const env = environments[envIndex];
+
+    const sky = ctx.createLinearGradient(0, 0, 0, H);
+
+    sky.addColorStop(0, env.top);
+    sky.addColorStop(1, env.bottom);
+
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, H);
+
+
+    // Sun
+
+    if (envIndex !== 3) {
+
+        ctx.fillStyle = "rgba(255,240,170,0.22)";
+        ctx.beginPath();
+        ctx.arc(305, 115, 58, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = envIndex === 2
+            ? "#ffcb70"
+            : "#fff2a6";
+
+        ctx.beginPath();
+        ctx.arc(305, 115, 32, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+
+    // Moon and stars
+
+    if (envIndex === 3) {
+
+        ctx.fillStyle = "#fff4ce";
+        ctx.beginPath();
+        ctx.arc(305, 105, 28, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = env.top;
+        ctx.beginPath();
+        ctx.arc(317, 95, 25, 0, Math.PI * 2);
+        ctx.fill();
+
+        for (let i = 0; i < 65; i++) {
+
+            const x = (i * 83 + 29) % W;
+            const y = (i * 47 + 13) % 380;
+
+            const alpha = 0.4 +
+                Math.abs(Math.sin(frame * 0.035 + i)) * 0.6;
+
+            ctx.fillStyle = `rgba(255,255,255,${alpha})`;
+
+            ctx.beginPath();
+            ctx.arc(x, y, i % 5 === 0 ? 2 : 1.2, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+
+
+    // Clouds
+
+    if (envIndex !== 3) {
+
+        for (let i = 0; i < 6; i++) {
+
+            const x =
+                ((i * 115 - frame * 0.45) % 520 + 520) % 520 - 60;
+
+            const y = 70 + (i % 3) * 75;
+
+            ctx.fillStyle = envIndex === 2
+                ? "rgba(255,190,170,0.55)"
+                : "rgba(255,255,255,0.72)";
+
+            ctx.beginPath();
+            ctx.arc(x, y, 19, 0, Math.PI * 2);
+            ctx.arc(x + 23, y - 10, 25, 0, Math.PI * 2);
+            ctx.arc(x + 48, y, 19, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+
+
+    // Mountains
+
+    ctx.fillStyle = env.mountain;
+    ctx.beginPath();
+    ctx.moveTo(0, 440);
+
+    for (let x = 0; x <= W; x += 5) {
+
+        const y = 445 +
+            Math.sin(x * 0.018) * 24 +
+            Math.sin(x * 0.04) * 12;
+
+        ctx.lineTo(x, y);
+    }
+
+    ctx.lineTo(W, ground);
+    ctx.lineTo(0, ground);
+    ctx.closePath();
+    ctx.fill();
+
+
+    // Foreground hills
+
+    ctx.fillStyle = env.hill;
+    ctx.beginPath();
+    ctx.moveTo(0, 480);
+
+    for (let x = 0; x <= W; x += 5) {
+        ctx.lineTo(x, 480 + Math.sin(x * 0.025) * 15);
+    }
+
+    ctx.lineTo(W, ground);
+    ctx.lineTo(0, ground);
+    ctx.fill();
+
+
+    ctx.fillStyle = "rgba(255,255,255,0.9)";
+    ctx.font = "bold 12px Arial";
+    ctx.textAlign = "left";
+    ctx.fillText(env.name, 15, 25);
+}
+
+
+// ========================================
+// PRATIK BACKGROUND LETTERS
+// ========================================
+
+function drawName() {
+
+    const letters = "PRATIK";
+
+    const completed = Math.floor(score / 5);
+
+    if (completed === 0) return;
+
+    const visibleLetters = Math.min(completed, letters.length);
+
+    ctx.save();
+
+    ctx.font = "bold 24px Arial";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "rgba(255,255,255,0.28)";
+
+    ctx.fillText(
+        letters.substring(0, visibleLetters),
+        W / 2,
+        170
+    );
+
+    ctx.restore();
+}
+
+
+// ========================================
+// GROUND
+// ========================================
+
+function drawGround() {
+
+    ctx.fillStyle = "#a4d85b";
+    ctx.fillRect(0, ground, W, 45);
+
+    ctx.fillStyle = "#77ad3c";
+    ctx.fillRect(0, ground, W, 7);
+
+    ctx.fillStyle = "#d8b36a";
+    ctx.fillRect(0, ground + 45, W, 100);
+
+    ctx.fillStyle = "#b98c4e";
+
+    for (let x = -40; x < W + 40; x += 40) {
+
+        const offset = (frame * 2) % 40;
+
+        ctx.fillRect(x - offset, ground + 58, 18, 5);
+        ctx.fillRect(x + 15 - offset, ground + 85, 18, 5);
+    }
+}
+
+
+// ========================================
+// BIRD DRAWING
+// ========================================
+
+function drawBird() {
+
+    ctx.save();
+
+    ctx.translate(bird.x, bird.y);
+    ctx.rotate(bird.rotation);
+
+    // Reduce the entire bird uniformly
+    ctx.scale(0.8, 0.8);
+
+    const wingAngle = Math.sin(bird.wing) * 0.55;
+
+
+    // Tail
+
+    ctx.fillStyle = "#a75a20";
+
+    ctx.beginPath();
+    ctx.moveTo(-18, 2);
+    ctx.lineTo(-36, -9);
+    ctx.lineTo(-31, 5);
+    ctx.lineTo(-37, 14);
+    ctx.lineTo(-15, 12);
+    ctx.fill();
+
+
+    // Body
+
+    const bodyGradient =
+        ctx.createLinearGradient(-15, -20, 15, 20);
+
+    bodyGradient.addColorStop(0, "#f7d18a");
+    bodyGradient.addColorStop(0.5, "#c98235");
+    bodyGradient.addColorStop(1, "#a75a20");
+
+    ctx.fillStyle = bodyGradient;
+
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 23, 18, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+
+    // Belly
+
+    ctx.fillStyle = "#f6e2bd";
+
+    ctx.beginPath();
+    ctx.ellipse(7, 9, 13, 9, -0.2, 0, Math.PI * 2);
+    ctx.fill();
+
+
+    // Wing
+
+    ctx.save();
+
+    ctx.translate(-5, -4);
+    ctx.rotate(wingAngle);
+
+    const wingGradient =
+        ctx.createLinearGradient(-10, -15, 12, 13);
+
+    wingGradient.addColorStop(0, "#f5c16b");
+    wingGradient.addColorStop(1, "#9d501e");
+
+    ctx.fillStyle = wingGradient;
+
+    ctx.beginPath();
+    ctx.ellipse(-3, -8, 16, 9, -0.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = "#78401d";
+    ctx.lineWidth = 1.3;
+
+    for (let i = 0; i < 4; i++) {
+
+        ctx.beginPath();
+
+        ctx.moveTo(-13 + i * 5, -12);
+
+        ctx.quadraticCurveTo(
+            -9 + i * 5,
+            -22,
+            5 + i * 3,
+            -15
+        );
+
+        ctx.stroke();
+    }
+
+    ctx.restore();
+
+
+    // Head
+
+    ctx.fillStyle = "#e8b35e";
+
+    ctx.beginPath();
+    ctx.arc(14, -11, 12, 0, Math.PI * 2);
+    ctx.fill();
+
+
+    // Eye
+
+    ctx.fillStyle = "white";
+
+    ctx.beginPath();
+    ctx.arc(19, -15, 6, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#171717";
+
+    ctx.beginPath();
+    ctx.arc(21, -15, 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "white";
+
+    ctx.beginPath();
+    ctx.arc(22, -17, 1.2, 0, Math.PI * 2);
+    ctx.fill();
+
+
+    // Beak
+
+    ctx.fillStyle = "#f28c25";
+
+    ctx.beginPath();
+    ctx.moveTo(23, -7);
+    ctx.lineTo(39, -2);
+    ctx.lineTo(23, 3);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = "#a95815";
+    ctx.stroke();
+
+    ctx.restore();
+}
+
+
+// ========================================
+// PIPE DRAWING
+// ========================================
+
+function drawPipes() {
+
+    pipes.forEach(pipe => {
+
+        function drawPipe(x, y, width, height) {
+
+            const gradient =
+                ctx.createLinearGradient(x, 0, x + width, 0);
+
+            gradient.addColorStop(0, "#176b25");
+            gradient.addColorStop(0.3, "#61d34c");
+            gradient.addColorStop(0.7, "#37a43c");
+            gradient.addColorStop(1, "#155a24");
+
+            ctx.fillStyle = gradient;
+            ctx.fillRect(x, y, width, height);
+
+            ctx.strokeStyle = "#185c25";
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x, y, width, height);
+        }
+
+
+        drawPipe(pipe.x, 0, 55, pipe.top);
+
+        drawPipe(
+            pipe.x,
+            pipe.bottom,
+            55,
+            ground - pipe.bottom
+        );
+
+
+        // Pipe caps
+
+        ctx.fillStyle = "#49b944";
+
+        ctx.fillRect(pipe.x - 5, pipe.top - 17, 65, 17);
+        ctx.fillRect(pipe.x - 5, pipe.bottom, 65, 17);
+
+        ctx.strokeStyle = "#1e702b";
+
+        ctx.strokeRect(pipe.x - 5, pipe.top - 17, 65, 17);
+        ctx.strokeRect(pipe.x - 5, pipe.bottom, 65, 17);
+    });
+}
+
+
+// ========================================
+// GENERATE PIPES
+// ========================================
+
+function addPipe() {
+
+    let gap;
+    let top;
+
+    if (mode === "challenge") {
+
+        // Variable gaps for challenging gameplay
+        gap = 128 + Math.random() * 22;
+
+        // Keep both pipes within playable boundaries
+        const minTop = 55;
+        const maxTop = ground - gap - 100;
+
+        top = minTop + Math.random() * (maxTop - minTop);
+
+    } else {
+
+        // Normal pipe dimensions
+        gap = 155;
+
+        top = Math.random() * 190 + 65;
+    }
+
+    pipes.push({
+
+        x: W,
+
+        top: top,
+
+        bottom: top + gap,
+
+        scored: false
+    });
+}
+
+
+// ========================================
+// COLLISION DETECTION
+// ========================================
+
+function collision() {
+
+    // Smaller hitbox matching the smaller bird
+    const left = bird.x - 15;
+    const right = bird.x + 16;
+
+    const top = bird.y - 12;
+    const bottom = bird.y + 12;
+
+
+    // Ground and ceiling collision
+
+    if (top < 0 || bottom > ground) {
+        return true;
+    }
+
+
+    // Pipe collision
+
+    for (const p of pipes) {
+
+        if (
+            right > p.x - 5 &&
+            left < p.x + 60 &&
+            (top < p.top || bottom > p.bottom)
+        ) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+
+// ========================================
+// SCORE DISPLAY
+// ========================================
+
+function drawScore() {
+
+    ctx.font = "bold 42px Arial";
+    ctx.textAlign = "center";
+
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = "#333";
+
+    ctx.strokeText(score, W / 2, 65);
+
+    ctx.fillStyle = "white";
+    ctx.fillText(score, W / 2, 65);
+
+
+    ctx.font = "14px Arial";
+    ctx.fillText("BEST: " + best, W / 2, 90);
+
+
+    ctx.font = "bold 12px Arial";
+
+    if (mode === "easy") {
+        ctx.fillStyle = "#baffd5";
+        ctx.fillText("EASY MODE", W / 2, 112);
+
+    } else if (mode === "challenge") {
+        ctx.fillStyle = "#ffdc9a";
+        ctx.fillText("CHALLENGING MODE", W / 2, 112);
+
+    } else {
+        ctx.fillStyle = "#ffaaaa";
+        ctx.fillText("KO MODE", W / 2, 112);
+    }
+}
+
+
+// ========================================
+// SAVE BEST SCORE
+// ========================================
+
+function saveBest() {
+
+    if (score > best) {
+
+        best = score;
+
+        localStorage.setItem("flappyBest", best);
+    }
+}
+
+
+// ========================================
+// CRASH HANDLING
+// ========================================
+
+function handleCrash() {
+
+    running = false;
+    crashed = true;
+
+    saveBest();
+
+    if (mode === "easy") {
+
+        showEasyCrash();
+
+    } else if (mode === "challenge") {
+
+        showChallengeCrash();
+
+    } else {
+
+        showKOGameOver();
+    }
+}
+
+
+// ========================================
+// EASY MODE CRASH SCREEN
+// ========================================
+
+function showEasyCrash() {
+
+    overlay.style.display = "flex";
+
+    overlay.innerHTML = `
+
+        <h1>OOPS!</h1>
+
+        <h2>💥 CRASHED</h2>
+
+        <p>You are playing EASY MODE.</p>
+
+        <p>Current Score: ${score}</p>
+
+        <p>Best Score: ${best}</p>
+
+        <button class="easy-btn" id="continueBtn">
+            CONTINUE
+        </button>
+
+        <button class="small-btn" id="restartBtn">
+            RESTART
+        </button>
+
+        <button class="small-btn" id="menuBtn">
+            MAIN MENU
+        </button>
+    `;
+
+    document.getElementById("continueBtn").onclick =
+        continueGame;
+
+    document.getElementById("restartBtn").onclick =
+        () => startGame("easy");
+
+    document.getElementById("menuBtn").onclick =
+        showMainMenu;
+}
+
+
+// ========================================
+// CHALLENGING MODE CRASH SCREEN
+// ========================================
+
+function showChallengeCrash() {
+
+    overlay.style.display = "flex";
+
+    overlay.innerHTML = `
+
+        <h1>OOPS!</h1>
+
+        <h2>🔥 CHALLENGE FAILED</h2>
+
+        <p>You were playing CHALLENGING MODE.</p>
+
+        <p>Current Score: ${score}</p>
+
+        <p>Best Score: ${best}</p>
+
+        <button class="challenge-btn" id="continueBtn">
+            CONTINUE
+        </button>
+
+        <button class="small-btn" id="restartBtn">
+            RESTART
+        </button>
+
+        <button class="small-btn" id="menuBtn">
+            MAIN MENU
+        </button>
+    `;
+
+    document.getElementById("continueBtn").onclick =
+        continueGame;
+
+    document.getElementById("restartBtn").onclick =
+        () => startGame("challenge");
+
+    document.getElementById("menuBtn").onclick =
+        showMainMenu;
+}
+
+
+// ========================================
+// CONTINUE AFTER CRASH
+// ========================================
+
+function continueGame() {
+
+    bird.y = 260;
+    bird.velocity = 0;
+    bird.rotation = 0;
+    bird.wing = 0;
+
+
+    // Remove pipes close to the bird
+
+    pipes = pipes.filter(
+        pipe => pipe.x > bird.x + 80
+    );
+
+
+    crashed = false;
+    running = true;
+
+    overlay.style.display = "none";
+}
+
+
+// ========================================
+// KO MODE GAME OVER
+// ========================================
+
+function showKOGameOver() {
+
+    overlay.style.display = "flex";
+
+    overlay.innerHTML = `
+
+        <h1>GAME OVER</h1>
+
+        <h2>☠ KO MODE</h2>
+
+        <p>One crash. No second chances.</p>
+
+        <p>Final Score: ${score}</p>
+
+        <p>Best Score: ${best}</p>
+
+        <p>World: ${environments[getEnvironment()].name}</p>
+
+        <button class="ko-btn" id="retryBtn">
+            TRY AGAIN
+        </button>
+
+        <button class="small-btn" id="menuBtn">
+            MAIN MENU
+        </button>
+    `;
+
+    document.getElementById("retryBtn").onclick =
+        () => startGame("ko");
+
+    document.getElementById("menuBtn").onclick =
+        showMainMenu;
+}
+
+
+// ========================================
+// MAIN MENU
+// ========================================
+
+function showMainMenu() {
+
+    running = false;
+    crashed = false;
+
+    overlay.style.display = "flex";
+
+    overlay.innerHTML = `
+
+        <h1>FLAPPY BIRD</h1>
+
+        <p>Choose your difficulty</p>
+
+        <button class="easy-btn" id="easyBtn">
+            EASY MODE
+        </button>
+
+        <button class="challenge-btn" id="challengeBtn">
+            CHALLENGING MODE
+        </button>
+
+        <button class="ko-btn" id="koBtn">
+            KO MODE
+        </button>
+
+        <p class="mode-label">
+            EXPLORE FOUR DIFFERENT WORLDS
+        </p>
+
+        <p>BEST SCORE: ${best}</p>
+    `;
+
+    document.getElementById("easyBtn").onclick =
+        () => startGame("easy");
+
+    document.getElementById("challengeBtn").onclick =
+        () => startGame("challenge");
+
+    document.getElementById("koBtn").onclick =
+        () => startGame("ko");
+}
+
+
+// ========================================
+// BIRD MOVEMENT
+// ========================================
+
+function flap() {
+
+    if (!running) return;
+
+    bird.velocity = -6.5;
+
+    bird.wing = 0;
+}
+
+
+// ========================================
+// GAME UPDATE
+// ========================================
+
+function update() {
+
+    if (!running) return;
+
+    frame++;
+
+
+    // Gravity
+
+    bird.velocity += 0.32;
+
+    bird.velocity = Math.min(bird.velocity, 8);
+
+    bird.y += bird.velocity;
+
+
+    // Rotation
+
+    bird.rotation = Math.min(
+        Math.max(bird.velocity * 0.06, -0.5),
+        0.8
+    );
+
+
+    // Wing animation
+
+    bird.wing += 0.25;
+
+
+    // Pipe generation
+
+    const spawnInterval =
+        mode === "challenge" ? 90 : 95;
+
+    if (frame % spawnInterval === 0) {
+        addPipe();
+    }
+
+
+    // Pipe movement and scoring
+
+    pipes.forEach(pipe => {
+
+        const pipeSpeed =
+            mode === "challenge" ? 2.7 : 2.5;
+
+        pipe.x -= pipeSpeed;
+
+
+        if (!pipe.scored && pipe.x + 55 < bird.x) {
+
+            score++;
+
+            pipe.scored = true;
+        }
+    });
+
+
+    // Remove old pipes
+
+    pipes = pipes.filter(pipe => pipe.x > -70);
+
+
+    // Collision
+
+    if (collision()) {
+        handleCrash();
+    }
+}
+
+
+// ========================================
+// DRAW EVERYTHING
+// ========================================
+
+function draw() {
+
+    drawBackground();
+
+    // Draw name behind the obstacles
+    drawName();
+
+    drawPipes();
+
+    drawBird();
+
+    drawGround();
+
+    drawScore();
+}
+
+
+// ========================================
+// MAIN GAME LOOP
+// ========================================
+
+function gameLoop() {
+
+    update();
+
+    draw();
+
+    requestAnimationFrame(gameLoop);
+}
+
+
+// ========================================
+// CONTROLS
+// ========================================
+
+
+// Keyboard
+
+document.addEventListener("keydown", e => {
+
+    if (e.code === "Space") {
+
+        e.preventDefault();
+
+        flap();
+    }
+});
+
+
+// Mouse
+
+canvas.addEventListener("mousedown", flap);
+
+
+// Touch
+
+canvas.addEventListener("touchstart", e => {
+
+    e.preventDefault();
+
+    flap();
+
+}, { passive: false });
+
+
+// Pointer support
+
+canvas.addEventListener("pointerdown", e => {
+
+    if (e.pointerType === "pen") {
+        flap();
+    }
+});
+
+
+// ========================================
+// INITIAL BIRD
+// ========================================
+
+bird = {
+
+    x: 95,
+
+    y: 260,
+
+    velocity: 0,
+
+    rotation: 0,
+
+    wing: 0
+};
+
+
+// ========================================
+// INITIAL DISPLAY
+// ========================================
+
+document.getElementById("menuBest").textContent =
+    "BEST SCORE: " + best;
+
+draw();
+
+gameLoop();
+
+</script>
+
+</body>
+</html>
+
